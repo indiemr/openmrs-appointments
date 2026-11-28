@@ -398,6 +398,40 @@ public class AppointmentBillingServiceImplTest {
     }
 
     @Test
+    public void shouldVoidUnpaidBillWhenNewServiceHasNoBillableService() {
+        Appointment appointment = new Appointment();
+        appointment.setUuid("appt");
+        appointment.setBillUuid("bill");
+        appointment.setService(new AppointmentServiceDefinition());
+        when(appointmentDao.getAppointmentByUuid("appt")).thenReturn(appointment);
+        Bill bill = billWithLineItem("old-provider-bs");
+        bill.setStatus(BillStatus.PENDING);
+        bill.setPayments(new HashSet<>());
+        when(billService.getByUuid("bill")).thenReturn(bill);
+
+        assertNull(service.syncBillWithAppointmentService("appt"));
+        verify(billService).voidEntity(eq(bill), any());
+        assertNull(appointment.getBillUuid());
+        verify(appointmentDao).save(appointment);
+    }
+
+    @Test
+    public void shouldKeepPaidBillWhenNewServiceHasNoBillableService() {
+        Appointment appointment = new Appointment();
+        appointment.setUuid("appt");
+        appointment.setBillUuid("bill");
+        appointment.setService(new AppointmentServiceDefinition());
+        when(appointmentDao.getAppointmentByUuid("appt")).thenReturn(appointment);
+        Bill bill = billWithLineItem("old-provider-bs");
+        bill.setStatus(BillStatus.PAID);
+        when(billService.getByUuid("bill")).thenReturn(bill);
+
+        assertEquals("bill", service.syncBillWithAppointmentService("appt"));
+        verify(billService, never()).voidEntity(any(Bill.class), any());
+        assertEquals("bill", appointment.getBillUuid());
+    }
+
+    @Test
     public void shouldKeepBillWhenServiceUnchanged() {
         Appointment appointment = appointmentWithServiceAndPatient();
         appointment.setBillUuid("bill");

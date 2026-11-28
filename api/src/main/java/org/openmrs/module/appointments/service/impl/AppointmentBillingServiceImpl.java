@@ -228,6 +228,31 @@ public class AppointmentBillingServiceImpl implements AppointmentBillingService 
         return false;
     }
 
+    /**
+     * The appointment changed to a service with nothing to bill (no override, no service default).
+     * An unpaid bill still carries the old service's fee, so void it and unlink it, letting staff bill again
+     * via Create bill. A bill with payments is kept as is; it can be corrected in bill history.
+     *
+     * @return the bill uuid still linked to the appointment, or null when the bill was voided
+     */
+    private String voidBillWithoutBillableService(Appointment appointment) {
+        IBillService billService = billService();
+        Bill bill = billService.getByUuid(appointment.getBillUuid());
+        if (bill == null || Boolean.TRUE.equals(bill.getVoided())) {
+            return appointment.getBillUuid();
+        }
+        if (BillStatus.PAID.equals(bill.getStatus()) || BillStatus.POSTED.equals(bill.getStatus()) || hasPayments(bill)) {
+            log.warn("Appointment " + appointment.getUuid() + " has no billable service after the change; keeping bill "
+                    + bill.getUuid() + " because it has payments");
+            return appointment.getBillUuid();
+        }
+        billService.voidEntity(bill, "Billable service removed on appointment change");
+        clearBillUuidFromAppointment(appointment.getUuid());
+        log.info("Voided bill " + bill.getUuid() + " for appointment " + appointment.getUuid()
+                + ": no billable service after the change");
+        return null;
+    }
+
     @Override
     public String syncBillWithAppointmentService(String appointmentUuid) {
         Appointment appointment = appointmentDao.getAppointmentByUuid(appointmentUuid);
@@ -237,7 +262,7 @@ public class AppointmentBillingServiceImpl implements AppointmentBillingService 
         
         String newBillableServiceUuid = resolveBillableServiceUuid(appointment);
         if (StringUtils.isBlank(newBillableServiceUuid)) {
-            return appointment.getBillUuid();
+            return voidBillWithoutBillableService(appointment);
         }
 
         IBillService billService = billService();

@@ -98,10 +98,9 @@ public class AppointmentCreateSideEffectsListener {
             if (StringUtils.isNotBlank(responseAppointment.getBillUuid())
                     && Boolean.TRUE.equals(responseAppointment.getBillableServiceChanged())) {
                 try {
+                    // null means the bill was voided and unlinked (no billable service after the change)
                     String billUuid = appointmentBillingService.syncBillWithAppointmentService(appointmentUuid);
-                    if (StringUtils.isNotBlank(billUuid)) {
-                        responseAppointment.setBillUuid(billUuid);
-                    }
+                    responseAppointment.setBillUuid(billUuid);
                 } catch (Exception e) {
                     log.error("Bill sync failed for appointment " + appointmentUuid, e);
                 }
