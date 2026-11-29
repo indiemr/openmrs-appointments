@@ -46,16 +46,17 @@ public class AppointmentBillableServiceValidator implements AppointmentValidator
             return;
         }
 
+        // Any clinic of the same organization is allowed; another organization's (tenant's) service is not
         Location serviceLocation = appointment.getService() != null ? appointment.getService().getLocation() : null;
-        if (isOtherClinic(billableService.getLocation(), serviceLocation)
+        if (isOutsideServiceOrganization(billableService.getLocation(), serviceLocation)
                 || isOutsideUserOrganization(billableService.getLocation())) {
-            errors.add("Billable service " + billableService.getName() + " not found ");
+            errors.add("Billable service " + billableService.getName() + " not found");
         }
     }
 
-    private boolean isOtherClinic(Location billableServiceLocation, Location appointmentLocation) {
-        return billableServiceLocation != null && appointmentLocation != null
-                && !StringUtils.equals(billableServiceLocation.getUuid(), appointmentLocation.getUuid());
+    private boolean isOutsideServiceOrganization(Location billableServiceLocation, Location serviceLocation) {
+        Location organization = serviceLocation != null ? serviceLocation.getParentLocation() : null;
+        return billableServiceLocation != null && organization != null && !isWithin(billableServiceLocation, organization);
     }
 
     private boolean isOutsideUserOrganization(Location billableServiceLocation) {
