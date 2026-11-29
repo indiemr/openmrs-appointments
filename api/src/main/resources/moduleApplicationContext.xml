@@ -158,6 +158,8 @@
                         <ref bean="appointmentCancellationValidator"/>
                         <ref bean="appointmentSlotCapacityValidator"/>
                         <ref bean="virtualAppointmentOAuthValidator"/>
+                        <ref bean="appointmentBillableServiceValidator"/>
+                        <ref bean="appointmentLocationValidator"/>
                     </list>
                 </property>
                 <property name="editAppointmentValidators">
@@ -169,6 +171,8 @@
                         <ref bean="appointmentCancellationValidator"/>
                         <ref bean="appointmentSlotCapacityValidator"/>
                         <ref bean="virtualAppointmentOAuthValidator"/>
+                        <ref bean="appointmentBillableServiceValidator"/>
+                        <ref bean="appointmentLocationValidator"/>
                     </list>
                 </property>
                 <property name="appointmentServiceHelper">
@@ -233,6 +237,8 @@
                         <ref bean="appointmentCancellationValidator"/>
                         <ref bean="appointmentSlotCapacityValidator"/>
                         <ref bean="virtualAppointmentOAuthValidator"/>
+                        <ref bean="appointmentBillableServiceValidator"/>
+                        <ref bean="appointmentLocationValidator"/>
                     </list>
                 </property>
                 <property name="editAppointmentValidators">
@@ -244,6 +250,8 @@
                         <ref bean="appointmentCancellationValidator"/>
                         <ref bean="appointmentSlotCapacityValidator"/>
                         <ref bean="virtualAppointmentOAuthValidator"/>
+                        <ref bean="appointmentBillableServiceValidator"/>
+                        <ref bean="appointmentLocationValidator"/>
                     </list>
                 </property>
                 <property name="appointmentDao">
@@ -443,6 +451,8 @@
     <bean id="appointmentCancellationStatusChangeValidator" class="org.openmrs.module.appointments.validator.impl.AppointmentCancellationStatusChangeValidator"/>
     <bean id="virtualAppointmentOAuthValidator" class="org.openmrs.module.appointments.validator.impl.VirtualAppointmentOAuthValidator"/>
     <bean id="dateOnlyAppointmentValidator" class="org.openmrs.module.appointments.validator.impl.DateOnlyAppointmentValidator"/>
+    <bean id="appointmentBillableServiceValidator" class="org.openmrs.module.appointments.validator.impl.AppointmentBillableServiceValidator"/>
+    <bean id="appointmentLocationValidator" class="org.openmrs.module.appointments.validator.impl.AppointmentLocationValidator"/>
 
     <bean parent="serviceContext">
         <property name="moduleService">
