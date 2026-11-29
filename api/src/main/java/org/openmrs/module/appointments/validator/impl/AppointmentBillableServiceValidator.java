@@ -45,7 +45,10 @@ public class AppointmentBillableServiceValidator implements AppointmentValidator
             errors.add("No price configured for billable service: " + billableServiceUuid);
             return;
         }
-        if (isOtherClinic(billableService.getLocation(), appointment.getLocation())) {
+
+        Location serviceLocation = appointment.getService() != null ? appointment.getService().getLocation() : null;
+        if (isOtherClinic(billableService.getLocation(), serviceLocation)
+                || isOutsideUserOrganization(billableService.getLocation())) {
             errors.add("Billable service " + billableService.getName() + " not found ");
         }
     }
@@ -55,6 +58,20 @@ public class AppointmentBillableServiceValidator implements AppointmentValidator
                 && !StringUtils.equals(billableServiceLocation.getUuid(), appointmentLocation.getUuid());
     }
 
+    private boolean isOutsideUserOrganization(Location billableServiceLocation) {
+        Location userParent = userSessionLocation();
+        return userParent != null && billableServiceLocation != null && !isWithin(billableServiceLocation, userParent);
+    }
+
+    private boolean isWithin(Location location, Location parent) {
+        for (Location current = location; current != null; current = current.getParentLocation()) {
+            if (StringUtils.equals(current.getUuid(), parent.getUuid())) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     private boolean hasPrice(BillableService billableService) {
         List<CashierItemPrice> prices = billableService.getServicePrices();
         return prices != null && prices.stream().map(CashierItemPrice::getPrice).anyMatch(Objects::nonNull);
@@ -62,5 +79,9 @@ public class AppointmentBillableServiceValidator implements AppointmentValidator
 
     IBillableItemsService billableItemsService() {
         return Context.getService(IBillableItemsService.class);
+    }
+
+    Location userSessionLocation() {
+        return Context.getUserContext() != null ? Context.getUserContext().getLocation() : null;
     }
 }

@@ -34,6 +34,7 @@ public class AppointmentBillableServiceValidatorTest {
 
     private AppointmentBillableServiceValidator validator;
     private List<String> errors;
+    private Location sessionLocation; // user's parent (organization) location; null = no session location
 
     @Before
     public void setUp() {
@@ -42,8 +43,77 @@ public class AppointmentBillableServiceValidatorTest {
             IBillableItemsService billableItemsService() {
                 return billableItemsService;
             }
+
+            @Override
+            Location userSessionLocation() {
+                return sessionLocation;
+            }
         };
         errors = new ArrayList<>();
+        sessionLocation = null;
+    }
+
+    @Test
+    public void shouldAcceptOverrideUnderUserOrganization() {
+        Location nysha = location("nysha-org");
+        BillableService billableService = billableService("override-bs", "1000");
+        billableService.setLocation(childOf(nysha, "nysha-clinic"));
+        when(billableItemsService.getByUuid("override-bs")).thenReturn(billableService);
+        Appointment appointment = appointment("override-bs");
+        appointment.getService().setLocation(billableService.getLocation());
+        sessionLocation = nysha;
+
+        validator.validate(appointment, errors);
+        assertTrue(errors.isEmpty());
+    }
+
+    @Test
+    public void shouldRejectOverrideFromAnotherOrganizationEvenWithThatOrganizationsService() {
+        // crafted request: NH's appointment service + NH's billable service, sent by a Nysha user
+        Location nh = location("nh-org");
+        BillableService billableService = billableService("override-bs", "200");
+        billableService.setName("Consultation Fee");
+        billableService.setLocation(childOf(nh, "nh-clinic"));
+        when(billableItemsService.getByUuid("override-bs")).thenReturn(billableService);
+        Appointment appointment = appointment("override-bs");
+        appointment.getService().setLocation(billableService.getLocation());
+        sessionLocation = location("nysha-org");
+
+        validator.validate(appointment, errors);
+        assertEquals(1, errors.size());
+        assertEquals("Billable service Consultation Fee not found", errors.get(0).trim());
+    }
+
+    @Test
+    public void shouldAcceptOverrideNestedDeeperUnderUserOrganization() {
+        Location nysha = location("nysha-org");
+        BillableService billableService = billableService("override-bs", "1000");
+        billableService.setLocation(childOf(childOf(nysha, "nysha-branch"), "nysha-clinic"));
+        when(billableItemsService.getByUuid("override-bs")).thenReturn(billableService);
+        Appointment appointment = appointment("override-bs");
+        appointment.getService().setLocation(billableService.getLocation());
+        sessionLocation = nysha;
+
+        validator.validate(appointment, errors);
+        assertTrue(errors.isEmpty());
+    }
+
+    @Test
+    public void shouldSkipOrganizationCheckWithoutSessionLocation() {
+        BillableService billableService = billableService("override-bs", "1000");
+        billableService.setLocation(childOf(location("nh-org"), "nh-clinic"));
+        when(billableItemsService.getByUuid("override-bs")).thenReturn(billableService);
+        Appointment appointment = appointment("override-bs");
+        appointment.getService().setLocation(billableService.getLocation());
+
+        validator.validate(appointment, errors);
+        assertTrue(errors.isEmpty());
+    }
+
+    private Location childOf(Location parent, String uuid) {
+        Location child = location(uuid);
+        child.setParentLocation(parent);
+        return child;
     }
 
     @Test
@@ -112,6 +182,7 @@ public class AppointmentBillableServiceValidatorTest {
         billableService.setLocation(location("nh-clinic"));
         when(billableItemsService.getByUuid("override-bs")).thenReturn(billableService);
         Appointment appointment = appointment("override-bs");
+        appointment.getService().setLocation(location("nysha-clinic"));
         appointment.setLocation(location("nysha-clinic"));
 
         validator.validate(appointment, errors);
@@ -120,11 +191,40 @@ public class AppointmentBillableServiceValidatorTest {
     }
 
     @Test
+    public void shouldRejectOtherClinicOverrideWhenRequestLocationIsMissing() {
+        BillableService billableService = billableService("override-bs", "200");
+        billableService.setName("Consultation Fee");
+        billableService.setLocation(location("nh-clinic"));
+        when(billableItemsService.getByUuid("override-bs")).thenReturn(billableService);
+        Appointment appointment = appointment("override-bs");
+        appointment.getService().setLocation(location("nysha-clinic"));
+        appointment.setLocation(null);
+
+        validator.validate(appointment, errors);
+        assertEquals(1, errors.size());
+    }
+
+    @Test
+    public void shouldRejectOtherClinicOverrideWhenRequestLocationIsThatClinic() {
+        BillableService billableService = billableService("override-bs", "200");
+        billableService.setName("Consultation Fee");
+        billableService.setLocation(location("nh-clinic"));
+        when(billableItemsService.getByUuid("override-bs")).thenReturn(billableService);
+        Appointment appointment = appointment("override-bs");
+        appointment.getService().setLocation(location("nysha-clinic"));
+        appointment.setLocation(location("nh-clinic"));
+
+        validator.validate(appointment, errors);
+        assertEquals(1, errors.size());
+    }
+
+    @Test
     public void shouldAcceptOverrideFromSameClinic() {
         BillableService billableService = billableService("override-bs", "1000");
         billableService.setLocation(location("nysha-clinic"));
         when(billableItemsService.getByUuid("override-bs")).thenReturn(billableService);
         Appointment appointment = appointment("override-bs");
+        appointment.getService().setLocation(location("nysha-clinic"));
         appointment.setLocation(location("nysha-clinic"));
 
         validator.validate(appointment, errors);
@@ -135,7 +235,7 @@ public class AppointmentBillableServiceValidatorTest {
     public void shouldAcceptOverrideWithoutClinic() {
         when(billableItemsService.getByUuid("override-bs")).thenReturn(billableService("override-bs", "500"));
         Appointment appointment = appointment("override-bs");
-        appointment.setLocation(location("nysha-clinic"));
+        appointment.getService().setLocation(location("nysha-clinic"));
 
         validator.validate(appointment, errors);
         assertTrue(errors.isEmpty());
