@@ -68,11 +68,11 @@ public class AppointmentCreateSideEffectsListener {
 
         Appointment responseAppointment = event.getAppointment();
         String appointmentUuid = responseAppointment.getUuid();
-        boolean cancelledOrMissed = AppointmentStatus.Cancelled.equals(responseAppointment.getStatus()) || AppointmentStatus.Missed.equals(responseAppointment.getStatus());
+        boolean isCancelled = AppointmentStatus.Cancelled.equals(responseAppointment.getStatus());
         boolean createBill = Boolean.TRUE.equals(responseAppointment.getCreateBill());
 
         // 1) Cancel -> void bill
-        if (cancelledOrMissed) {
+        if (isCancelled) {
             if (StringUtils.isNotBlank(responseAppointment.getBillUuid())) {
                 try {
                     appointmentBillingService.voidBillForAppointment(appointmentUuid, "Appointment cancelled");
@@ -111,7 +111,7 @@ public class AppointmentCreateSideEffectsListener {
 
         // 4) Calendar sync (service skips date-only / non-confirmed)
         try {
-            if (cancelledOrMissed) {
+            if (isCancelled) {
                 appointmentCalendarService.cancelCalendarEventForAppointment(appointmentUuid);
             } else {
                 appointmentCalendarService.updateCalendarEventForAppointment(appointmentUuid);
