@@ -23,6 +23,7 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Date;
 import java.util.List;
+import java.util.stream.Collectors;
 
 public class AppointmentSlotAvailabilityServiceImpl implements AppointmentSlotAvailabilityService {
     private AppointmentServiceDao appointmentServiceDao;
@@ -72,14 +73,14 @@ public class AppointmentSlotAvailabilityServiceImpl implements AppointmentSlotAv
                 .getWeeklyAvailabilitiesForDay(service, dayOfWeek);
         if (AppointmentServiceCapacityUtil.hasWeeklyAvailability(service)) {
             for (ServiceWeeklyAvailability weeklyAvailability : weeklyAvailabilities) {
-                result.addAll(buildSlotsForWindow(service, provider, date, weeklyAvailability.getStartTime(),
-                        weeklyAvailability.getEndTime(), durationMins, weeklyAvailability, excludeAppointmentUuid,
-                        unavailabilities, patientAppointments));
+                result.addAll(buildSlotsForWindow(service, date, weeklyAvailability.getStartTime(),
+                        weeklyAvailability.getEndTime(), durationMins, weeklyAvailability, unavailabilities));
             }
         } else {
-            result.addAll(buildSlotsForWindow(service, provider, date, service.getStartTime(), service.getEndTime(),
-                    durationMins, null, excludeAppointmentUuid, unavailabilities, patientAppointments));
+            result.addAll(buildSlotsForWindow(service, date, service.getStartTime(), service.getEndTime(),
+                    durationMins, null, unavailabilities));
         }
+        fillBookedAndAvailable(result, service, provider, excludeAppointmentUuid, patientAppointments);
         return result;
     }
 
@@ -170,15 +171,12 @@ public class AppointmentSlotAvailabilityServiceImpl implements AppointmentSlotAv
     }
 
     private List<AppointmentSlotAvailability> buildSlotsForWindow(AppointmentServiceDefinition service,
-            Provider provider,
             Date date,
             Time startTime,
             Time endTime,
             int durationMins,
             ServiceWeeklyAvailability weeklyAvailability,
-            String excludeAppointmentUuid,
-            List<AppointmentUnavailability> unavailabilities,
-            List<Appointment> patientAppointments
+            List<AppointmentUnavailability> unavailabilities
         ) {
         List<AppointmentSlotAvailability> slots = new ArrayList<>();
         
@@ -195,26 +193,74 @@ public class AppointmentSlotAvailabilityServiceImpl implements AppointmentSlotAv
             slot.setStartDateTime(s);
             slot.setEndDateTime(e);
             slot.setCapacity(capacity);
-            boolean blocked = AppointmentUnavailabilityUtil.isSlotBlocked(unavailabilities, service, s, e);
-            slot.setBlocked(blocked);
-
-            if (blocked) {
-                slot.setBooked(0);
-                slot.setAvailable(0);
-            } else {
-                int booked = countBookedAppointments(service, provider, s, e, excludeAppointmentUuid, null);
-                int available = Math.max(capacity - booked, 0);
-
-                if (available > 0 && isPatientBusy(patientAppointments, s, e)) {
-                    available = 0;
-                }
-                slot.setBooked(booked);
-                slot.setAvailable(available);
-            }
+            slot.setBlocked(AppointmentUnavailabilityUtil.isSlotBlocked(unavailabilities, service, s, e));
+            slot.setBooked(0);
+            slot.setAvailable(0);
             slots.add(slot);
         }
 
         return slots;
+    }
+
+    /**
+     * Reads the day's appointments and holds once, then counts them per slot in memory. One query per slot is too
+     * slow for services with short slots. Blocked slots keep 0 booked and 0 available.
+     */
+    private void fillBookedAndAvailable(List<AppointmentSlotAvailability> slots,
+            AppointmentServiceDefinition service,
+            Provider provider,
+            String excludeAppointmentUuid,
+            List<Appointment> patientAppointments) {
+        List<AppointmentSlotAvailability> openSlots = slots.stream()
+                .filter(slot -> !slot.getBlocked())
+                .collect(Collectors.toList());
+        if (openSlots.isEmpty()) {
+            return;
+        }
+
+        // openSlots is not empty, so min and max exist
+        Date rangeStart = openSlots.stream().map(AppointmentSlotAvailability::getStartDateTime)
+                .min(Date::compareTo).get();
+        Date rangeEnd = openSlots.stream().map(AppointmentSlotAvailability::getEndDateTime)
+                .max(Date::compareTo).get();
+        List<Date[]> bookedTimes = loadBookedTimes(service, provider, rangeStart, rangeEnd, excludeAppointmentUuid);
+
+        for (AppointmentSlotAvailability slot : openSlots) {
+            int booked = countOverlapping(bookedTimes, slot.getStartDateTime(), slot.getEndDateTime());
+            int available = Math.max(slot.getCapacity() - booked, 0);
+
+            if (available > 0 && isPatientBusy(patientAppointments, slot.getStartDateTime(), slot.getEndDateTime())) {
+                available = 0;
+            }
+            slot.setBooked(booked);
+            slot.setAvailable(available);
+        }
+    }
+
+    // Same rules as countBookedAppointments, for a range of slots instead of one slot
+    private List<Date[]> loadBookedTimes(AppointmentServiceDefinition service, Provider provider,
+            Date rangeStart, Date rangeEnd, String excludeAppointmentUuid) {
+        List<AppointmentStatus> statuses = AppointmentServiceCapacityUtil.SLOT_BLOCKING_STATUSES;
+        List<Date[]> bookedTimes = new ArrayList<>();
+        if (provider != null) {
+            bookedTimes.addAll(appointmentDao.getOverlappingAppointmentTimesForProvider(provider,
+                    rangeStart, rangeEnd, excludeAppointmentUuid, statuses));
+        } else {
+            bookedTimes.addAll(appointmentDao.getOverlappingAppointmentTimesForService(service,
+                    rangeStart, rangeEnd, excludeAppointmentUuid, statuses));
+        }
+        bookedTimes.addAll(appointmentHoldDao.getUnexpiredOverlappingTimes(service, rangeStart, rangeEnd));
+        return bookedTimes;
+    }
+
+    private int countOverlapping(List<Date[]> bookedTimes, Date slotStart, Date slotEnd) {
+        int count = 0;
+        for (Date[] booked : bookedTimes) {
+            if (booked[0].getTime() < slotEnd.getTime() && booked[1].getTime() > slotStart.getTime()) {
+                count++;
+            }
+        }
+        return count;
     }
 
     private boolean isPatientBusy(List<Appointment> patientAppointments, Date slotStart, Date slotEnd) {

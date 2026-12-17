@@ -55,6 +55,26 @@ public interface AppointmentDao {
         String excludeAppointmentUuid,
         List<AppointmentStatus> statuses);
 
+    /**
+     * Start and end times ({start, end}) of the appointments that countOverlappingAppointmentsForService would count
+     * for the given range, one entry per appointment.
+     */
+    List<Date[]> getOverlappingAppointmentTimesForService(AppointmentServiceDefinition service,
+        Date rangeStart,
+        Date rangeEnd,
+        String excludeAppointmentUuid,
+        List<AppointmentStatus> statuses);
+
+    /**
+     * Start and end times ({start, end}) of the appointments that countOverlappingAppointmentsForProvider would count
+     * for the given range, one entry per appointment.
+     */
+    List<Date[]> getOverlappingAppointmentTimesForProvider(Provider provider,
+        Date rangeStart,
+        Date rangeEnd,
+        String excludeAppointmentUuid,
+        List<AppointmentStatus> statuses);
+
     int countOverlappingAppointmentsForPatient(
         String patientUuid,
         Date slotStart,

@@ -7,6 +7,7 @@ import org.openmrs.module.appointments.model.AppointmentHold;
 import org.openmrs.module.appointments.model.AppointmentServiceDefinition;
 
 import java.util.Date;
+import java.util.List;
 
 public interface AppointmentHoldDao {
 
@@ -20,6 +21,13 @@ public interface AppointmentHoldDao {
                                   Date slotStart,
                                   Date slotEnd, 
                                   String excludeHoldUuid);
+
+    /**
+     * Start and end times ({start, end}) of the holds that countUnexpiredOverlapping would count for the given range.
+     */
+    List<Date[]> getUnexpiredOverlappingTimes(AppointmentServiceDefinition service,
+                                              Date rangeStart,
+                                              Date rangeEnd);
 
     int countActiveForPatient(Patient patient);
 
