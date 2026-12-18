@@ -1380,4 +1380,17 @@
             </column>
         </addColumn>
     </changeSet>
+
+    <changeSet id="add-index-patient-appointment-end-start-date-time-202612180300" author="IndiEMR">
+        <preConditions onFail="MARK_RAN">
+            <not>
+                <indexExists indexName="patient_appointment_end_start_date_time_idx" tableName="patient_appointment"/>
+            </not>
+        </preConditions>
+        <comment>Find appointments overlapping a time range without reading every patient's appointments</comment>
+        <createIndex indexName="patient_appointment_end_start_date_time_idx" tableName="patient_appointment">
+            <column name="end_date_time"/>
+            <column name="start_date_time"/>
+        </createIndex>
+    </changeSet>
 </databaseChangeLog>
