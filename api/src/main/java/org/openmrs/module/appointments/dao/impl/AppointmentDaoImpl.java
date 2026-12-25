@@ -30,6 +30,7 @@ import java.util.Collections;
 import java.util.Date;
 import java.util.List;
 import java.util.concurrent.TimeUnit;
+import java.util.stream.Collectors;
 
 public class AppointmentDaoImpl implements AppointmentDao {
 
@@ -210,6 +211,25 @@ public class AppointmentDaoImpl implements AppointmentDao {
     public int countOverlappingAppointmentsForService
     (AppointmentServiceDefinition appointmentServiceDefinition, Provider provider, Date slotStart,
     Date slotEnd, String excludeAppointmentUuid, List<AppointmentStatus> appointmentStatusFilterList) {
+        return countDistinctAppointments(overlappingAppointmentsForServiceCriteria(appointmentServiceDefinition,
+                slotStart, slotEnd, excludeAppointmentUuid, appointmentStatusFilterList));
+    }
+
+    @Override
+    public List<Date[]> getOverlappingAppointmentTimesForService(AppointmentServiceDefinition appointmentServiceDefinition,
+        Date rangeStart,
+        Date rangeEnd,
+        String excludeAppointmentUuid,
+        List<AppointmentStatus> appointmentStatusFilterList) {
+        return listDistinctAppointmentTimes(overlappingAppointmentsForServiceCriteria(appointmentServiceDefinition,
+                rangeStart, rangeEnd, excludeAppointmentUuid, appointmentStatusFilterList));
+    }
+
+    private Criteria overlappingAppointmentsForServiceCriteria(AppointmentServiceDefinition appointmentServiceDefinition,
+        Date slotStart,
+        Date slotEnd,
+        String excludeAppointmentUuid,
+        List<AppointmentStatus> appointmentStatusFilterList) {
         Criteria criteria = sessionFactory.getCurrentSession().createCriteria(Appointment.class, "appointment");
         criteria.add(Restrictions.eq("voided", false));
         criteria.createAlias("patient", "patient");
@@ -238,9 +258,26 @@ public class AppointmentDaoImpl implements AppointmentDao {
         if (StringUtils.isNotBlank(excludeAppointmentUuid)) {
             criteria.add(Restrictions.ne("uuid", excludeAppointmentUuid));
         }
+        return criteria;
+    }
+
+    private int countDistinctAppointments(Criteria criteria) {
         criteria.setProjection(Projections.countDistinct("appointmentId"));
         Number count = (Number) criteria.uniqueResult();
         return count != null ? count.intValue() : 0;
+    }
+
+    @SuppressWarnings("unchecked")
+    private List<Date[]> listDistinctAppointmentTimes(Criteria criteria) {
+        // the id keeps two appointments with the same times as two rows
+        criteria.setProjection(Projections.distinct(Projections.projectionList()
+                .add(Projections.property("appointmentId"))
+                .add(Projections.property("startDateTime"))
+                .add(Projections.property("endDateTime"))));
+        List<Object[]> rows = criteria.list();
+        return rows.stream()
+                .map(row -> new Date[]{(Date) row[1], (Date) row[2]})
+                .collect(Collectors.toList());
     }
 
     @Override
@@ -253,7 +290,30 @@ public class AppointmentDaoImpl implements AppointmentDao {
             if (provider == null) {
                 return 0;
             }
+            return countDistinctAppointments(overlappingAppointmentsForProviderCriteria(provider,
+                    slotStart, slotEnd, excludeAppointmentUuid, appointmentStatusFilterList));
+        }
 
+    @Override
+    public List<Date[]> getOverlappingAppointmentTimesForProvider(Provider provider,
+        Date rangeStart,
+        Date rangeEnd,
+        String excludeAppointmentUuid,
+        List<AppointmentStatus> appointmentStatusFilterList)
+        {
+            if (provider == null) {
+                return Collections.emptyList();
+            }
+            return listDistinctAppointmentTimes(overlappingAppointmentsForProviderCriteria(provider,
+                    rangeStart, rangeEnd, excludeAppointmentUuid, appointmentStatusFilterList));
+        }
+
+    private Criteria overlappingAppointmentsForProviderCriteria(Provider provider,
+        Date slotStart,
+        Date slotEnd,
+        String excludeAppointmentUuid,
+        List<AppointmentStatus> appointmentStatusFilterList)
+        {
             Criteria criteria = sessionFactory.getCurrentSession().createCriteria(Appointment.class, "appointment");
             criteria.add(Restrictions.eq("voided", false));
             criteria.createAlias("patient", "patient");
@@ -298,9 +358,7 @@ public class AppointmentDaoImpl implements AppointmentDao {
             }
 
 
-            criteria.setProjection(Projections.countDistinct("appointmentId"));
-            Number count = (Number) criteria.uniqueResult();
-            return count != null ? count.intValue() : 0;
+            return criteria;
         }
 
     @Override

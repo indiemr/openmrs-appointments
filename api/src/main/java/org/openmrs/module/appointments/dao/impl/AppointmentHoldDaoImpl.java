@@ -16,8 +16,18 @@ import org.apache.commons.lang.StringUtils;
 
 import java.util.Arrays;
 import java.util.Date;
+import java.util.List;
+import java.util.stream.Collectors;
 
 public class AppointmentHoldDaoImpl implements AppointmentHoldDao {
+
+    private static final String UNEXPIRED_OVERLAPPING_HOLDS = "from AppointmentHold h "
+            + "where h.voided = false "
+            + "and h.service.appointmentServiceId = :serviceId "
+            + "and h.status = :held "
+            + "and h.expiresAt > current_timestamp() "
+            + "and h.startDateTime < :slotEnd "
+            + "and h.endDateTime > :slotStart";
 
     private SessionFactory sessionFactory;
 
@@ -50,13 +60,7 @@ public class AppointmentHoldDaoImpl implements AppointmentHoldDao {
                                         Date slotStart,
                                         Date slotEnd,
                                         String excludeHoldUuid) {
-        String hql = "select count(h) from AppointmentHold h "
-                + "where h.voided = false "
-                + "and h.service.appointmentServiceId = :serviceId "
-                + "and h.status = :held "
-                + "and h.expiresAt > current_timestamp() "
-                + "and h.startDateTime < :slotEnd "
-                + "and h.endDateTime > :slotStart";
+        String hql = "select count(h) " + UNEXPIRED_OVERLAPPING_HOLDS;
         if (StringUtils.isNotBlank(excludeHoldUuid)) {
             hql += " and h.uuid <> :excludeUuid";
         }
@@ -70,6 +74,23 @@ public class AppointmentHoldDaoImpl implements AppointmentHoldDao {
         }
         Number count = (Number) query.uniqueResult();
         return count != null ? count.intValue() : 0;
+    }
+
+    @Override
+    @SuppressWarnings("unchecked")
+    public List<Date[]> getUnexpiredOverlappingTimes(AppointmentServiceDefinition service,
+                                                     Date rangeStart,
+                                                     Date rangeEnd) {
+        Query query = sessionFactory.getCurrentSession().createQuery(
+                "select h.startDateTime, h.endDateTime " + UNEXPIRED_OVERLAPPING_HOLDS);
+        query.setParameter("serviceId", service.getAppointmentServiceId());
+        query.setParameter("held", AppointmentHoldStatus.HELD);
+        query.setParameter("slotEnd", rangeEnd);
+        query.setParameter("slotStart", rangeStart);
+        List<Object[]> rows = query.list();
+        return rows.stream()
+                .map(row -> new Date[]{(Date) row[0], (Date) row[1]})
+                .collect(Collectors.toList());
     }
 
     @Override
