@@ -4,6 +4,7 @@ import org.openmrs.module.appointments.model.Appointment;
 import org.openmrs.module.appointments.model.AppointmentServiceDefinition;
 import org.openmrs.module.appointments.model.AppointmentServiceType;
 import org.openmrs.module.appointments.model.AppointmentStatus;
+import org.openmrs.module.appointments.model.ServiceAdditionalAvailability;
 import org.openmrs.module.appointments.model.ServiceWeeklyAvailability;
 import java.sql.Time;
 import java.time.DayOfWeek;
@@ -50,6 +51,69 @@ public final class AppointmentServiceCapacityUtil {
             return configured;
         }
         return Math.max(1, durationMins / getDefaultMinutesPerAppointment());
+    }
+
+    public static int resolveSlotCapacity(
+            AppointmentServiceDefinition service,
+            ServiceAdditionalAvailability additionalAvailability,
+            int durationMins) {
+        if (additionalAvailability != null && additionalAvailability.getMaxAppointmentsPerSlot() != null) {
+            return additionalAvailability.getMaxAppointmentsPerSlot();
+        }
+        return resolveSlotCapacity(service, (ServiceWeeklyAvailability) null, durationMins);
+    }
+
+    /**
+     * Capacity of the slot starting at {@code slotStart}: the weekly (or service-hours) capacity when the slot
+     * lies in those hours, plus the capacity of every date-specific extra window that covers it.
+     * When no window covers the slot, falls back to the first weekly window of the day (previous behaviour).
+     *
+     * @param capacityDurationMins duration used for the default capacity (minutes / minutes-per-appointment)
+     */
+    public static int resolveCombinedSlotCapacity(AppointmentServiceDefinition service,
+                                                  Date slotStart,
+                                                  int capacityDurationMins,
+                                                  List<ServiceAdditionalAvailability> additionalAvailabilities) {
+        int slotDurationMins = resolveDurationMins(service, null);
+        int capacity = 0;
+        boolean covered = false;
+
+        List<ServiceWeeklyAvailability> weekly = getWeeklyAvailabilitiesForDay(service, toDayOfWeek(slotStart));
+        if (hasWeeklyAvailability(service)) {
+            for (ServiceWeeklyAvailability window : weekly) {
+                if (isWithinGeneratedSlot(slotStart, window.getStartTime(), window.getEndTime(), slotDurationMins)) {
+                    capacity += resolveSlotCapacity(service, window, capacityDurationMins);
+                    covered = true;
+                    break;
+                }
+            }
+        } else if (isWithinGeneratedSlot(slotStart, service.getStartTime(), service.getEndTime(), slotDurationMins)) {
+            capacity += resolveSlotCapacity(service, (ServiceWeeklyAvailability) null, capacityDurationMins);
+            covered = true;
+        }
+
+        if (additionalAvailabilities != null) {
+            for (ServiceAdditionalAvailability window : additionalAvailabilities) {
+                if (isWithinGeneratedSlot(slotStart, window.getStartTime(), window.getEndTime(), slotDurationMins)) {
+                    capacity += resolveSlotCapacity(service, window, capacityDurationMins);
+                    covered = true;
+                }
+            }
+        }
+
+        if (!covered) {
+            return resolveSlotCapacity(service, weekly.isEmpty() ? null : weekly.get(0), capacityDurationMins);
+        }
+        return capacity;
+    }
+
+    private static boolean isWithinGeneratedSlot(Date start, Time windowStart, Time windowEnd, int durationMins) {
+        for (Date[] slot : generateSlots(start, windowStart, windowEnd, durationMins)) {
+            if (!start.before(slot[0]) && start.before(slot[1])) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private static int getGlobalPropertyInt(String propertyName, int defaultValue) {
@@ -137,6 +201,13 @@ public final class AppointmentServiceCapacityUtil {
             slotStart = slotEnd;
         }
         return slots;
+    }
+
+    public static long millisOfDay(Date date) {
+        Calendar calendar = Calendar.getInstance();
+        calendar.setTime(date);
+        return ((calendar.get(Calendar.HOUR_OF_DAY) * 60L + calendar.get(Calendar.MINUTE)) * 60L
+                + calendar.get(Calendar.SECOND)) * 1000L;
     }
 
     public static DayOfWeek toDayOfWeek(Date date) {

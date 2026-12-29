@@ -282,6 +282,10 @@
 		<property name="appointmentDao" ref="appointmentDao"/>
 	</bean>
 
+	<bean id="serviceAdditionalAvailabilityDao" class="org.openmrs.module.appointments.dao.impl.ServiceAdditionalAvailabilityDaoImpl">
+	    <property name="sessionFactory" ref="sessionFactory"/>
+	</bean>
+
 	<bean id="appointmentSlotAvailabilityService" class="org.springframework.transaction.interceptor.TransactionProxyFactoryBean">
 		<property name="transactionManager" ref="transactionManager"/>
 		<property name="target">
@@ -290,6 +294,7 @@
 				<property name="appointmentDao" ref="appointmentDao"/>
 				<property name="appointmentHoldDao" ref="appointmentHoldDao"/>
 				<property name="appointmentUnavailabilityDao" ref="appointmentUnavailabilityDao"/>
+				<property name="serviceAdditionalAvailabilityDao" ref="serviceAdditionalAvailabilityDao"/>
 			</bean>
 		</property>
 		<property name="preInterceptors" ref="serviceInterceptors"/>

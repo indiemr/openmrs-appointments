@@ -180,7 +180,9 @@
                 </property>
                 <property name="appointmentConflicts">
                     <list>
-                        <bean class="org.openmrs.module.appointments.conflicts.impl.AppointmentServiceUnavailabilityConflict"/>
+                        <bean class="org.openmrs.module.appointments.conflicts.impl.AppointmentServiceUnavailabilityConflict">
+                            <property name="serviceAdditionalAvailabilityDao" ref="serviceAdditionalAvailabilityDao"/>
+                        </bean>
                         <ref bean="patientDoubleBookingConflict"/>
                         <ref bean="appointmentUnavailabilityConflict"/>
                     </list>
@@ -423,6 +425,30 @@
         </property>
     </bean>
 
+    <bean id="serviceAdditionalAvailabilityDao" class="org.openmrs.module.appointments.dao.impl.ServiceAdditionalAvailabilityDaoImpl">
+        <property name="sessionFactory" ref="sessionFactory"/>
+    </bean>
+
+    <bean id="serviceAdditionalAvailabilityService" class="org.springframework.transaction.interceptor.TransactionProxyFactoryBean">
+        <property name="transactionManager" ref="transactionManager"/>
+        <property name="target">
+            <bean class="org.openmrs.module.appointments.service.impl.ServiceAdditionalAvailabilityServiceImpl">
+                <constructor-arg ref="serviceAdditionalAvailabilityDao"/>
+            </bean>
+        </property>
+        <property name="preInterceptors" ref="serviceInterceptors"/>
+        <property name="transactionAttributeSource" ref="transactionAttributeSource"/>
+    </bean>
+
+    <bean parent="serviceContext">
+        <property name="moduleService">
+            <list merge="true">
+                <value>org.openmrs.module.appointments.service.ServiceAdditionalAvailabilityService</value>
+                <ref bean="serviceAdditionalAvailabilityService"/>
+            </list>
+        </property>
+    </bean>
+
     <bean id="appointmentSlotAvailabilityService" class="org.springframework.transaction.interceptor.TransactionProxyFactoryBean">
         <property name="transactionManager" ref="transactionManager"/>
         <property name="target">
@@ -431,6 +457,7 @@
                 <property name="appointmentDao" ref="appointmentDao"/>
                 <property name="appointmentHoldDao" ref="appointmentHoldDao"/>
                 <property name="appointmentUnavailabilityDao" ref="appointmentUnavailabilityDao"/>
+                <property name="serviceAdditionalAvailabilityDao" ref="serviceAdditionalAvailabilityDao"/>
             </bean>
         </property>
         <property name="preInterceptors" ref="serviceInterceptors"/>
@@ -539,6 +566,7 @@
             <bean class="org.openmrs.module.appointments.service.impl.AppointmentHoldServiceImpl">
                 <property name="appointmentHoldDao" ref="appointmentHoldDao"/>
                 <property name="appointmentDao" ref="appointmentDao"/>
+                <property name="serviceAdditionalAvailabilityDao" ref="serviceAdditionalAvailabilityDao"/>
             </bean>
         </property>
         <property name="preInterceptors" ref="serviceInterceptors"/>

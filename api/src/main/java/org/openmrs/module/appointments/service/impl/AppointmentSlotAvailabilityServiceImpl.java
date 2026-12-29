@@ -6,11 +6,13 @@ import org.openmrs.module.appointments.dao.AppointmentDao;
 import org.openmrs.module.appointments.dao.AppointmentHoldDao;
 import org.openmrs.module.appointments.dao.AppointmentServiceDao;
 import org.openmrs.module.appointments.dao.AppointmentUnavailabilityDao;
+import org.openmrs.module.appointments.dao.ServiceAdditionalAvailabilityDao;
 import org.openmrs.module.appointments.model.Appointment;
 import org.openmrs.module.appointments.model.AppointmentServiceDefinition;
 import org.openmrs.module.appointments.model.AppointmentSlotAvailability;
 import org.openmrs.module.appointments.model.AppointmentStatus;
 import org.openmrs.module.appointments.model.AppointmentUnavailability;
+import org.openmrs.module.appointments.model.ServiceAdditionalAvailability;
 import org.openmrs.module.appointments.model.ServiceWeeklyAvailability;
 import org.openmrs.module.appointments.service.AppointmentSlotAvailabilityService;
 import org.openmrs.module.appointments.util.AppointmentBookingRulesUtil;
@@ -21,8 +23,11 @@ import java.sql.Time;
 import java.time.DayOfWeek;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.Comparator;
 import java.util.Date;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.stream.Collectors;
 
 public class AppointmentSlotAvailabilityServiceImpl implements AppointmentSlotAvailabilityService {
@@ -30,6 +35,11 @@ public class AppointmentSlotAvailabilityServiceImpl implements AppointmentSlotAv
     private AppointmentDao appointmentDao;
     private AppointmentHoldDao appointmentHoldDao;
     private AppointmentUnavailabilityDao appointmentUnavailabilityDao;
+    private ServiceAdditionalAvailabilityDao serviceAdditionalAvailabilityDao;
+
+    public void setServiceAdditionalAvailabilityDao(ServiceAdditionalAvailabilityDao serviceAdditionalAvailabilityDao) {
+        this.serviceAdditionalAvailabilityDao = serviceAdditionalAvailabilityDao;
+    }
 
     public void setAppointmentServiceDao(AppointmentServiceDao appointmentServiceDao) {
         this.appointmentServiceDao = appointmentServiceDao;
@@ -80,8 +90,38 @@ public class AppointmentSlotAvailabilityServiceImpl implements AppointmentSlotAv
             result.addAll(buildSlotsForWindow(service, date, service.getStartTime(), service.getEndTime(),
                     durationMins, null, unavailabilities));
         }
+
+        // Date-specific extra windows are added on top of the weekly / service hours. Where an extra slot
+        // falls on an existing slot, its capacity is added to that slot instead of creating a duplicate.
+        Map<Long, AppointmentSlotAvailability> slotsByStart = new HashMap<>();
+        for (AppointmentSlotAvailability slot : result) {
+            slotsByStart.putIfAbsent(slot.getStartDateTime().getTime(), slot);
+        }
+        for (ServiceAdditionalAvailability additional : loadAdditionalAvailabilitiesForDate(service, date)) {
+            int capacity = AppointmentServiceCapacityUtil.resolveSlotCapacity(service, additional, durationMins);
+            for (AppointmentSlotAvailability slot : buildSlotsForWindow(service, date, additional.getStartTime(),
+                    additional.getEndTime(), durationMins, capacity, unavailabilities)) {
+                AppointmentSlotAvailability existing = slotsByStart.get(slot.getStartDateTime().getTime());
+                if (existing == null) {
+                    slotsByStart.put(slot.getStartDateTime().getTime(), slot);
+                    result.add(slot);
+                } else {
+                    existing.setCapacity(existing.getCapacity() + capacity);
+                }
+            }
+        }
+        result.sort(Comparator.comparing(AppointmentSlotAvailability::getStartDateTime));
+
         fillBookedAndAvailable(result, service, provider, excludeAppointmentUuid, patientAppointments);
         return result;
+    }
+
+    private List<ServiceAdditionalAvailability> loadAdditionalAvailabilitiesForDate(AppointmentServiceDefinition service,
+                                                                                   Date date) {
+        if (serviceAdditionalAvailabilityDao == null || service == null || date == null) {
+            return Collections.emptyList();
+        }
+        return serviceAdditionalAvailabilityDao.findForServiceOnDate(service, date);
     }
 
     @Override
@@ -93,12 +133,10 @@ public class AppointmentSlotAvailabilityServiceImpl implements AppointmentSlotAv
             return false;
         }
         AppointmentServiceDefinition service = appointment.getService();
-        DayOfWeek dayOfWeek = AppointmentServiceCapacityUtil.toDayOfWeek(appointment.getStartDateTime());
-        ServiceWeeklyAvailability weeklyAvailability = resolveWeeklyAvailabilityForAppointment(service, dayOfWeek,
-                appointment.getStartDateTime());
-
         int durationMins = AppointmentServiceCapacityUtil.resolveDurationMins(appointment);
-        int capacity = AppointmentServiceCapacityUtil.resolveSlotCapacity(service, weeklyAvailability, durationMins);
+        int capacity = AppointmentServiceCapacityUtil.resolveCombinedSlotCapacity(service,
+                appointment.getStartDateTime(), durationMins,
+                loadAdditionalAvailabilitiesForDate(service, appointment.getStartDateTime()));
         Date slotStart = appointment.getStartDateTime();
         Date slotEnd = AppointmentServiceCapacityUtil.resolveAppointmentEndDateTime(appointment);
         Provider provider = service.getProvider();
@@ -178,9 +216,20 @@ public class AppointmentSlotAvailabilityServiceImpl implements AppointmentSlotAv
             ServiceWeeklyAvailability weeklyAvailability,
             List<AppointmentUnavailability> unavailabilities
         ) {
-        List<AppointmentSlotAvailability> slots = new ArrayList<>();
-        
         int capacity = AppointmentServiceCapacityUtil.resolveSlotCapacity(service, weeklyAvailability, durationMins);
+        return buildSlotsForWindow(service, date, startTime, endTime, durationMins, capacity, unavailabilities);
+    }
+
+    private List<AppointmentSlotAvailability> buildSlotsForWindow(AppointmentServiceDefinition service,
+            Date date,
+            Time startTime,
+            Time endTime,
+            int durationMins,
+            int capacity,
+            List<AppointmentUnavailability> unavailabilities
+        ) {
+        List<AppointmentSlotAvailability> slots = new ArrayList<>();
+
         List<Date[]> timeSlots = AppointmentServiceCapacityUtil.generateSlots(date, startTime, endTime, durationMins);
 
         for (Date[] window : timeSlots) {
@@ -287,27 +336,5 @@ public class AppointmentSlotAvailabilityServiceImpl implements AppointmentSlotAv
         }
         booked += appointmentHoldDao.countUnexpiredOverlapping(service, slotStart, slotEnd, excludeHoldUuid);
         return booked;
-    }
-
-    private ServiceWeeklyAvailability resolveWeeklyAvailabilityForAppointment(AppointmentServiceDefinition service,
-            DayOfWeek dayOfWeek,
-            Date appointmentStart) {
-        List<ServiceWeeklyAvailability> availabilities = AppointmentServiceCapacityUtil
-                .getWeeklyAvailabilitiesForDay(service, dayOfWeek);
-
-        for (ServiceWeeklyAvailability availability : availabilities) {
-            List<Date[]> slots = AppointmentServiceCapacityUtil.generateSlots(
-                    appointmentStart,
-                    availability.getStartTime(),
-                    availability.getEndTime(),
-                    AppointmentServiceCapacityUtil.resolveDurationMins(service, null));
-
-            for (Date[] slot : slots) {
-                if (!appointmentStart.before(slot[0]) && appointmentStart.before(slot[1])) {
-                    return availability;
-                }
-            }
-        }
-        return availabilities.isEmpty() ? null : availabilities.get(0);
     }
 }

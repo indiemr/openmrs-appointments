@@ -52,6 +52,7 @@
 		AppointmentRecurringPattern.hbm.xml
 		AppointmentReason.hbm.xml
 		AppointmentUnavailability.hbm.xml
+		ServiceAdditionalAvailability.hbm.xml
 		AppointmentHold.hbm.xml
 		AppointmentNote.hbm.xml
 	</mappingFiles>
@@ -279,6 +280,21 @@
 	<privilege>
 		<name>Delete Appointment Unavailability</name>
 		<description>Able to delete Appointment Unavailability blocks</description>
+	</privilege>
+
+	<privilege>
+		<name>Add Appointment Additional Availability</name>
+		<description>Able to add date-specific extra availability to Appointment Services</description>
+	</privilege>
+
+	<privilege>
+		<name>Get Appointment Additional Availability</name>
+		<description>Able to view date-specific extra availability of Appointment Services</description>
+	</privilege>
+
+	<privilege>
+		<name>Delete Appointment Additional Availability</name>
+		<description>Able to delete date-specific extra availability of Appointment Services</description>
 	</privilege>
 
 
