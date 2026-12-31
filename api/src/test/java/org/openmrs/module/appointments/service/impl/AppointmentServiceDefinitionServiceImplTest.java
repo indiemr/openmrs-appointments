@@ -8,6 +8,7 @@ import org.junit.runner.RunWith;
 import org.mockito.*;
 import org.openmrs.Location;
 import org.openmrs.User;
+import org.openmrs.api.APIException;
 import org.openmrs.api.LocationService;
 import org.openmrs.api.context.Context;
 import org.openmrs.api.context.UserContext;
@@ -64,6 +65,35 @@ public class AppointmentServiceDefinitionServiceImplTest {
     public void testCreateAppointmentService() throws Exception {
         AppointmentServiceDefinition appointmentServiceDefinition = new AppointmentServiceDefinition();
         appointmentServiceDefinition.setName("Cardiology OPD");
+        appointmentServiceService.save(appointmentServiceDefinition);
+        Mockito.verify(appointmentServiceDao, times(1)).save(appointmentServiceDefinition);
+    }
+
+    @Test
+    public void shouldRejectBlankServiceName() {
+        AppointmentServiceDefinition appointmentServiceDefinition = new AppointmentServiceDefinition();
+        appointmentServiceDefinition.setName("   ");
+
+        expectedException.expect(APIException.class);
+        expectedException.expectMessage("Appointment Service name is required");
+        appointmentServiceService.save(appointmentServiceDefinition);
+    }
+
+    @Test
+    public void shouldRejectServiceNameLongerThan255Characters() {
+        AppointmentServiceDefinition appointmentServiceDefinition = new AppointmentServiceDefinition();
+        appointmentServiceDefinition.setName(String.join("", Collections.nCopies(256, "a")));
+
+        expectedException.expect(APIException.class);
+        expectedException.expectMessage("Appointment Service name must be at most 255 characters");
+        appointmentServiceService.save(appointmentServiceDefinition);
+    }
+
+    @Test
+    public void shouldSaveServiceNameOfExactly255Characters() {
+        AppointmentServiceDefinition appointmentServiceDefinition = new AppointmentServiceDefinition();
+        appointmentServiceDefinition.setName(String.join("", Collections.nCopies(255, "a")));
+
         appointmentServiceService.save(appointmentServiceDefinition);
         Mockito.verify(appointmentServiceDao, times(1)).save(appointmentServiceDefinition);
     }

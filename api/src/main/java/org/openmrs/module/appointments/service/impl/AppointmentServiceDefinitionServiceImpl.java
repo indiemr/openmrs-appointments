@@ -1,6 +1,8 @@
 package org.openmrs.module.appointments.service.impl;
 
+import org.apache.commons.lang3.StringUtils;
 import org.openmrs.Location;
+import org.openmrs.api.APIException;
 import org.openmrs.api.LocationService;
 import org.openmrs.api.context.Context;
 import org.openmrs.module.appointments.dao.AppointmentServiceDao;
@@ -21,6 +23,8 @@ import java.util.*;
 @Transactional
 public class AppointmentServiceDefinitionServiceImpl implements AppointmentServiceDefinitionService {
 
+    static final int MAX_SERVICE_NAME_LENGTH = 255;
+
     AppointmentServiceDao appointmentServiceDao;
 
     AppointmentsService appointmentsService;
@@ -38,6 +42,13 @@ public class AppointmentServiceDefinitionServiceImpl implements AppointmentServi
 
     @Override
     public AppointmentServiceDefinition save(AppointmentServiceDefinition appointmentServiceDefinition) {
+        String name = appointmentServiceDefinition.getName();
+        if (StringUtils.isBlank(name)) {
+            throw new APIException("Appointment Service name is required");
+        }
+        if (name.length() > MAX_SERVICE_NAME_LENGTH) {
+            throw new APIException("Appointment Service name must be at most " + MAX_SERVICE_NAME_LENGTH + " characters");
+        }
         AppointmentServiceDefinition service = appointmentServiceDao.getNonVoidedAppointmentServiceByName(appointmentServiceDefinition.getName(), appointmentServiceDefinition.getProvider());
         if(service != null && !service.getUuid().equals(appointmentServiceDefinition.getUuid())) {
             throw new RuntimeException("The service '" + appointmentServiceDefinition.getName() + "' is already present");

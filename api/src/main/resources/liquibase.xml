@@ -1466,4 +1466,14 @@
             <column name="availability_date"/>
         </createIndex>
     </changeSet>
+
+    <changeSet id="increase-appointment-service-name-length-20261231" author="indiemr">
+        <preConditions onFail="MARK_RAN">
+            <columnExists tableName="appointment_service" columnName="name"/>
+        </preConditions>
+        <comment>Increase appointment_service.name from 50 to 255 characters</comment>
+        <modifyDataType tableName="appointment_service" columnName="name" newDataType="VARCHAR(255)"/>
+        <!-- MySQL MODIFY COLUMN drops NOT NULL; put it back -->
+        <addNotNullConstraint tableName="appointment_service" columnName="name" columnDataType="VARCHAR(255)"/>
+    </changeSet>
 </databaseChangeLog>
