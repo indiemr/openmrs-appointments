@@ -46,8 +46,20 @@ public class ServiceAdditionalAvailabilityMapper {
             throw new APIException("Invalid service or service not found");
         }
 
-        ServiceAdditionalAvailability availability = new ServiceAdditionalAvailability();
+        ServiceAdditionalAvailability availability = changesFromRequest(request);
         availability.setService(service);
+        return availability;
+    }
+
+    public ServiceAdditionalAvailability changesFromRequest(ServiceAdditionalAvailabilityRequest request) {
+        if (request == null) {
+            throw new APIException("Request body is required");
+        }
+        requireNotBlank(request.getDate(), "date");
+        requireNotBlank(request.getStartTime(), "startTime");
+        requireNotBlank(request.getEndTime(), "endTime");
+
+        ServiceAdditionalAvailability availability = new ServiceAdditionalAvailability();
         availability.setAvailabilityDate(java.sql.Date.valueOf(parseDate(request.getDate(), "date")));
         availability.setStartTime(Time.valueOf(parseTime(request.getStartTime(), "startTime")));
         availability.setEndTime(Time.valueOf(parseTime(request.getEndTime(), "endTime")));

@@ -17,7 +17,7 @@ import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertTrue;
 
 /**
- * The three filter names are written out independently in more than one place: the JSON definitions
+ * The four filter names are written out independently in more than one place: the JSON definitions
  * this module ships for DataFilter's classpath scan, and the name constants compiled into the
  * datafilter omod. A silent drift between them does not fail a build or a startup -- it just stops
  * that filter binding, which is the worst failure shape available, so this pins what this module
@@ -36,7 +36,8 @@ public class AppointmentFilterNameAgreementTest {
     private static final List<String> EXPECTED_NAMES = Arrays.asList(
         "datafilter_locationBasedAppointmentFilter",
         "datafilter_locationBasedAppointmentServiceFilter",
-        "datafilter_locationBasedAppointmentUnavailabilityFilter");
+        "datafilter_locationBasedAppointmentUnavailabilityFilter",
+        "datafilter_locationBasedAppointmentAdditionalAvailabilityFilter");
 
     private Set<String> filterNamesDeclaredInJson() throws Exception {
         Set<String> names = new LinkedHashSet<>();
@@ -57,7 +58,7 @@ public class AppointmentFilterNameAgreementTest {
     }
 
     @Test
-    public void jsonShouldDeclareExactlyTheThreeAppointmentFilters() throws Exception {
+    public void jsonShouldDeclareExactlyTheFourAppointmentFilters() throws Exception {
         assertEquals(new LinkedHashSet<>(EXPECTED_NAMES), filterNamesDeclaredInJson());
     }
 }

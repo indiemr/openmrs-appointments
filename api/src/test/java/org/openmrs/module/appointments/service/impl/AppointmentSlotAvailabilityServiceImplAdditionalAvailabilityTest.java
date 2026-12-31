@@ -157,6 +157,24 @@ public class AppointmentSlotAvailabilityServiceImplAdditionalAvailabilityTest {
         assertFalse(slotAvailabilityService.isSlotCapacityExceeded(appointment));
     }
 
+    @Test
+    public void shouldUseSameCapacityInListAndBookingForExtraSlotOffTheWeeklyGrid() {
+        // 60-minute slots, weekly 9-11 (2 per slot), extra 10:05-11:05 with limit 1; the 10:00 slot holds 1 booking
+        service.setMaxAppointmentsPerSlot(1);
+        when(serviceAdditionalAvailabilityDao.findForServiceOnDate(eq(service), any(Date.class)))
+                .thenReturn(Collections.singletonList(additional(EXTRA_DAY, "10:05:00", "11:05:00", 1)));
+        when(appointmentDao.countOverlappingAppointmentsForService(eq(service), any(), any(Date.class),
+                any(Date.class), any(), any())).thenReturn(1);
+
+        Appointment appointment = new Appointment();
+        appointment.setService(service);
+        appointment.setStartDateTime(at(EXTRA_DAY, 10, 5));
+        appointment.setEndDateTime(at(EXTRA_DAY, 11, 5));
+
+        // the 10:05 slot only has the extra window's capacity (1), which the overlapping booking fills
+        assertTrue(slotAvailabilityService.isSlotCapacityExceeded(appointment));
+    }
+
     private ServiceAdditionalAvailability additional(LocalDate date, String start, String end, Integer perSlot) {
         ServiceAdditionalAvailability availability = new ServiceAdditionalAvailability();
         availability.setService(service);

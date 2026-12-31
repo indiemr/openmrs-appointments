@@ -57,6 +57,18 @@ public class ServiceAdditionalAvailabilityController extends BaseRestController 
         return new ResponseEntity<>(mapper.constructResponse(saved.get(0)), HttpStatus.OK);
     }
 
+    @RequestMapping(method = RequestMethod.POST, value = "/{uuid}")
+    @ResponseBody
+    public ResponseEntity<Object> update(@PathVariable("uuid") String uuid,
+            @RequestBody ServiceAdditionalAvailabilityRequest request) {
+        if (serviceAdditionalAvailabilityService.getByUuid(uuid) == null) {
+            return new ResponseEntity<>("Service additional availability not found", HttpStatus.NOT_FOUND);
+        }
+        ServiceAdditionalAvailability updated = serviceAdditionalAvailabilityService.update(uuid,
+                mapper.changesFromRequest(request));
+        return new ResponseEntity<>(mapper.constructResponse(updated), HttpStatus.OK);
+    }
+
     @RequestMapping(method = RequestMethod.GET)
     @ResponseBody
     public ResponseEntity<Object> search(

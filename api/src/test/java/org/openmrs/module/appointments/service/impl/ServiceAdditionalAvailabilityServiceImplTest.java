@@ -86,6 +86,50 @@ public class ServiceAdditionalAvailabilityServiceImplTest {
                 additional(FUTURE_DATE, "18:00:00", "20:00:00")), "overlaps");
     }
 
+    @Test
+    public void shouldRejectWindowShorterThanOneSlot() {
+        service.setDurationMins(15);
+        assertRejected(Collections.singletonList(additional(FUTURE_DATE, "20:00:00", "20:10:00")), "at least 15 minutes");
+    }
+
+    @Test
+    public void shouldKeepOriginalWhenUpdateOverlapsAnotherAdditionalAvailability() {
+        ServiceAdditionalAvailability original = additional(FUTURE_DATE, "20:00:00", "21:00:00");
+        original.setUuid("original-uuid");
+        ServiceAdditionalAvailability other = additional(FUTURE_DATE, "17:00:00", "19:00:00");
+        other.setUuid("other-uuid");
+        when(dao.getByUuid("original-uuid")).thenReturn(original);
+        when(dao.findForServiceOnDate(eq(service), any(Date.class))).thenReturn(Arrays.asList(original, other));
+
+        try {
+            availabilityService.update("original-uuid", additional(FUTURE_DATE, "18:00:00", "19:30:00"));
+            fail("Expected APIException");
+        } catch (APIException e) {
+            assertTrue(e.getMessage(), e.getMessage().contains("overlaps"));
+        }
+
+        assertEquals(Time.valueOf("20:00:00"), original.getStartTime());
+        assertEquals(Time.valueOf("21:00:00"), original.getEndTime());
+        verify(dao, never()).save(any());
+    }
+
+    @Test
+    public void shouldUpdateWhenOnlyOverlappingItself() {
+        ServiceAdditionalAvailability original = additional(FUTURE_DATE, "20:00:00", "21:00:00");
+        original.setUuid("original-uuid");
+        when(dao.getByUuid("original-uuid")).thenReturn(original);
+        when(dao.findForServiceOnDate(eq(service), any(Date.class))).thenReturn(Collections.singletonList(original));
+        when(dao.save(original)).thenReturn(original);
+
+        ServiceAdditionalAvailability changes = additional(FUTURE_DATE, "20:00:00", "22:00:00");
+        changes.setMaxAppointmentsPerSlot(3);
+        availabilityService.update("original-uuid", changes);
+
+        assertEquals(Time.valueOf("22:00:00"), original.getEndTime());
+        assertEquals(Integer.valueOf(3), original.getMaxAppointmentsPerSlot());
+        verify(dao).save(original);
+    }
+
     private void assertRejected(List<ServiceAdditionalAvailability> request, String expectedMessagePart) {
         try {
             availabilityService.save(request);

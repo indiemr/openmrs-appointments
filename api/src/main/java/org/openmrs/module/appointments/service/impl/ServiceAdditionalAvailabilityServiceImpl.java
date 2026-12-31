@@ -8,6 +8,7 @@ import org.openmrs.module.appointments.dao.ServiceAdditionalAvailabilityDao;
 import org.openmrs.module.appointments.model.AppointmentServiceDefinition;
 import org.openmrs.module.appointments.model.ServiceAdditionalAvailability;
 import org.openmrs.module.appointments.service.ServiceAdditionalAvailabilityService;
+import org.openmrs.module.appointments.util.AppointmentServiceCapacityUtil;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDate;
@@ -44,6 +45,32 @@ public class ServiceAdditionalAvailabilityServiceImpl implements ServiceAddition
         return saved;
     }
 
+    @Override
+    public ServiceAdditionalAvailability update(String uuid, ServiceAdditionalAvailability changes) {
+        ServiceAdditionalAvailability existing = additionalAvailabilityDao.getByUuid(uuid);
+        if (existing == null || Boolean.TRUE.equals(existing.getVoided())) {
+            throw new APIException("Service additional availability not found");
+        }
+
+        // Validate a copy first, so a refused change never touches the stored row.
+        ServiceAdditionalAvailability candidate = new ServiceAdditionalAvailability();
+        candidate.setUuid(existing.getUuid());
+        candidate.setService(existing.getService());
+        candidate.setAvailabilityDate(changes.getAvailabilityDate());
+        candidate.setStartTime(changes.getStartTime());
+        candidate.setEndTime(changes.getEndTime());
+        candidate.setMaxAppointmentsPerSlot(changes.getMaxAppointmentsPerSlot());
+        validate(candidate, "", new ArrayList<>());
+
+        existing.setAvailabilityDate(candidate.getAvailabilityDate());
+        existing.setStartTime(candidate.getStartTime());
+        existing.setEndTime(candidate.getEndTime());
+        existing.setMaxAppointmentsPerSlot(candidate.getMaxAppointmentsPerSlot());
+        ServiceAdditionalAvailability saved = additionalAvailabilityDao.save(existing);
+        log.info("Updated service additional availability: " + uuid);
+        return saved;
+    }
+
     private void validate(ServiceAdditionalAvailability availability, String prefix,
                           List<ServiceAdditionalAvailability> earlierInRequest) {
         AppointmentServiceDefinition service = availability.getService();
@@ -56,6 +83,11 @@ public class ServiceAdditionalAvailabilityServiceImpl implements ServiceAddition
         }
         if (!availability.getEndTime().after(availability.getStartTime())) {
             throw new APIException(prefix + "endTime must be after startTime");
+        }
+        int slotMinutes = AppointmentServiceCapacityUtil.resolveDurationMins(service, null);
+        long windowMinutes = (availability.getEndTime().getTime() - availability.getStartTime().getTime()) / 60000L;
+        if (windowMinutes < slotMinutes) {
+            throw new APIException(prefix + "Extra time must be at least " + slotMinutes + " minutes (one slot)");
         }
         if (availability.getMaxAppointmentsPerSlot() != null && availability.getMaxAppointmentsPerSlot() < 1) {
             throw new APIException(prefix + "maxAppointmentsPerSlot must be at least 1");

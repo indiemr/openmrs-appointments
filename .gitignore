@@ -13,3 +13,4 @@ omod/.settings/
 target/
 .DS_Store
 *.md
+hs_err_pid*.log

@@ -18,6 +18,10 @@ public interface ServiceAdditionalAvailabilityService {
     @Authorized({ADD_APPOINTMENT_ADDITIONAL_AVAILABILITY})
     List<ServiceAdditionalAvailability> save(List<ServiceAdditionalAvailability> additionalAvailabilities);
 
+    @Transactional
+    @Authorized({ADD_APPOINTMENT_ADDITIONAL_AVAILABILITY})
+    ServiceAdditionalAvailability update(String uuid, ServiceAdditionalAvailability changes);
+
     @Transactional(readOnly = true)
     @Authorized({GET_APPOINTMENT_ADDITIONAL_AVAILABILITY})
     ServiceAdditionalAvailability getByUuid(String uuid);

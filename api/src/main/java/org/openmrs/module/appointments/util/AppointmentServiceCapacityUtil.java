@@ -64,8 +64,9 @@ public final class AppointmentServiceCapacityUtil {
     }
 
     /**
-     * Capacity of the slot starting at {@code slotStart}: the weekly (or service-hours) capacity when the slot
-     * lies in those hours, plus the capacity of every date-specific extra window that covers it.
+     * Capacity of the slot starting at {@code slotStart}: the weekly (or service-hours) capacity when one of
+     * those slots starts at that time, plus the capacity of every date-specific extra window with a slot
+     * starting at that time.
      * When no window covers the slot, falls back to the first weekly window of the day (previous behaviour).
      *
      * @param capacityDurationMins duration used for the default capacity (minutes / minutes-per-appointment)
@@ -81,20 +82,20 @@ public final class AppointmentServiceCapacityUtil {
         List<ServiceWeeklyAvailability> weekly = getWeeklyAvailabilitiesForDay(service, toDayOfWeek(slotStart));
         if (hasWeeklyAvailability(service)) {
             for (ServiceWeeklyAvailability window : weekly) {
-                if (isWithinGeneratedSlot(slotStart, window.getStartTime(), window.getEndTime(), slotDurationMins)) {
+                if (startsGeneratedSlot(slotStart, window.getStartTime(), window.getEndTime(), slotDurationMins)) {
                     capacity += resolveSlotCapacity(service, window, capacityDurationMins);
                     covered = true;
                     break;
                 }
             }
-        } else if (isWithinGeneratedSlot(slotStart, service.getStartTime(), service.getEndTime(), slotDurationMins)) {
+        } else if (startsGeneratedSlot(slotStart, service.getStartTime(), service.getEndTime(), slotDurationMins)) {
             capacity += resolveSlotCapacity(service, (ServiceWeeklyAvailability) null, capacityDurationMins);
             covered = true;
         }
 
         if (additionalAvailabilities != null) {
             for (ServiceAdditionalAvailability window : additionalAvailabilities) {
-                if (isWithinGeneratedSlot(slotStart, window.getStartTime(), window.getEndTime(), slotDurationMins)) {
+                if (startsGeneratedSlot(slotStart, window.getStartTime(), window.getEndTime(), slotDurationMins)) {
                     capacity += resolveSlotCapacity(service, window, capacityDurationMins);
                     covered = true;
                 }
@@ -107,9 +108,10 @@ public final class AppointmentServiceCapacityUtil {
         return capacity;
     }
 
-    private static boolean isWithinGeneratedSlot(Date start, Time windowStart, Time windowEnd, int durationMins) {
+    // Matches how getAvailableSlots merges windows: only a slot that starts at the same time counts.
+    private static boolean startsGeneratedSlot(Date start, Time windowStart, Time windowEnd, int durationMins) {
         for (Date[] slot : generateSlots(start, windowStart, windowEnd, durationMins)) {
-            if (!start.before(slot[0]) && start.before(slot[1])) {
+            if (slot[0].getTime() / 1000 == start.getTime() / 1000) {
                 return true;
             }
         }
