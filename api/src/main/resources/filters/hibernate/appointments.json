@@ -35,5 +35,18 @@
                 "type": "string"
             }
         ]
+    },
+    {
+        "name": "datafilter_locationBasedAppointmentAdditionalAvailabilityFilter",
+        "targetClasses": ["org.openmrs.module.appointments.model.ServiceAdditionalAvailability"],
+        "condition": "service_id IN (
+                        SELECT datafilter_svc.appointment_service_id FROM appointment_service datafilter_svc
+                            WHERE datafilter_svc.location_id IN (:basisIds))",
+        "parameters": [
+            {
+                "name": "basisIds",
+                "type": "string"
+            }
+        ]
     }
 ]

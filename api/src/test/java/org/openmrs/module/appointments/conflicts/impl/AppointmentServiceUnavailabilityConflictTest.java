@@ -3,9 +3,12 @@ package org.openmrs.module.appointments.conflicts.impl;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.mockito.InjectMocks;
+import org.mockito.Mock;
 import org.mockito.runners.MockitoJUnitRunner;
+import org.openmrs.module.appointments.dao.ServiceAdditionalAvailabilityDao;
 import org.openmrs.module.appointments.model.Appointment;
 import org.openmrs.module.appointments.model.AppointmentServiceDefinition;
+import org.openmrs.module.appointments.model.ServiceAdditionalAvailability;
 import org.openmrs.module.appointments.model.ServiceWeeklyAvailability;
 
 import java.sql.Time;
@@ -19,13 +22,81 @@ import java.util.Set;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertNotNull;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.when;
 import static org.openmrs.module.appointments.helper.DateHelper.getDate;
 
 @RunWith(MockitoJUnitRunner.class)
 public class AppointmentServiceUnavailabilityConflictTest {
 
+    @Mock
+    private ServiceAdditionalAvailabilityDao serviceAdditionalAvailabilityDao;
+
     @InjectMocks
     private AppointmentServiceUnavailabilityConflict appointmentServiceUnavailabilityConflict;
+
+    private AppointmentServiceDefinition saturdayMorningService() {
+        AppointmentServiceDefinition service = new AppointmentServiceDefinition();
+        ServiceWeeklyAvailability saturday = new ServiceWeeklyAvailability();
+        saturday.setDayOfWeek(DayOfWeek.SATURDAY);
+        saturday.setStartTime(new Time(9, 0, 0));
+        saturday.setEndTime(new Time(11, 0, 0));
+        service.setWeeklyAvailability(new HashSet<>(Collections.singletonList(saturday)));
+        return service;
+    }
+
+    private Appointment appointmentAt(AppointmentServiceDefinition service, int startHour, int startMinute,
+                                      int endHour, int endMinute) {
+        Appointment appointment = new Appointment();
+        appointment.setService(service);
+        // 2027-12-25 is a Saturday (DateHelper months are 0-based)
+        appointment.setStartDateTime(getDate(2027, 11, 25, startHour, startMinute, 0));
+        appointment.setEndDateTime(getDate(2027, 11, 25, endHour, endMinute, 0));
+        return appointment;
+    }
+
+    @Test
+    public void shouldNotReturnConflictWhenAppointmentIsInsideAdditionalAvailabilityWindow() {
+        AppointmentServiceDefinition service = saturdayMorningService();
+        ServiceAdditionalAvailability evening = new ServiceAdditionalAvailability();
+        evening.setStartTime(new Time(17, 0, 0));
+        evening.setEndTime(new Time(19, 0, 0));
+        when(serviceAdditionalAvailabilityDao.findForServiceOnDate(eq(service), any()))
+                .thenReturn(Collections.singletonList(evening));
+
+        List<Appointment> conflicts = appointmentServiceUnavailabilityConflict
+                .getConflicts(Collections.singletonList(appointmentAt(service, 17, 30, 18, 0)));
+
+        assertEquals(0, conflicts.size());
+    }
+
+    @Test
+    public void shouldReturnConflictWhenAppointmentIsOutsideWeeklyAndAdditionalWindows() {
+        AppointmentServiceDefinition service = saturdayMorningService();
+        ServiceAdditionalAvailability evening = new ServiceAdditionalAvailability();
+        evening.setStartTime(new Time(17, 0, 0));
+        evening.setEndTime(new Time(19, 0, 0));
+        when(serviceAdditionalAvailabilityDao.findForServiceOnDate(eq(service), any()))
+                .thenReturn(Collections.singletonList(evening));
+
+        List<Appointment> conflicts = appointmentServiceUnavailabilityConflict
+                .getConflicts(Collections.singletonList(appointmentAt(service, 18, 30, 19, 30)));
+
+        assertEquals(1, conflicts.size());
+    }
+
+    @Test
+    public void shouldReturnConflictOnOtherSaturdayWithoutAdditionalAvailability() {
+        AppointmentServiceDefinition service = saturdayMorningService();
+        when(serviceAdditionalAvailabilityDao.findForServiceOnDate(eq(service), any()))
+                .thenReturn(Collections.emptyList());
+
+        List<Appointment> conflicts = appointmentServiceUnavailabilityConflict
+                .getConflicts(Collections.singletonList(appointmentAt(service, 17, 30, 18, 0)));
+
+        assertEquals(1, conflicts.size());
+    }
 
     @Test
     public void shouldReturnServiceUnavailableDayConflicts() {

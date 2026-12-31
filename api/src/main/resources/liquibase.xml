@@ -1393,4 +1393,87 @@
             <column name="start_date_time"/>
         </createIndex>
     </changeSet>
+
+    <changeSet id="create-appointment-service-additional-availability-20261226" author="senthil_athiban">
+        <preConditions onFail="MARK_RAN">
+            <not>
+                <tableExists tableName="appointment_service_additional_availability" />
+            </not>
+        </preConditions>
+        <comment>Date-specific extra availability windows for an appointment service (on top of weekly availability)</comment>
+        <createTable tableName="appointment_service_additional_availability">
+            <column name="id" type="int" autoIncrement="true">
+                <constraints primaryKey="true" nullable="false"/>
+            </column>
+            <column name="service_id" type="int">
+                <constraints nullable="false"/>
+            </column>
+            <column name="availability_date" type="date">
+                <constraints nullable="false"/>
+            </column>
+            <column name="start_time" type="time">
+                <constraints nullable="false"/>
+            </column>
+            <column name="end_time" type="time">
+                <constraints nullable="false"/>
+            </column>
+            <column name="max_appointments_per_slot" type="int"/>
+            <column name="uuid" type="varchar(38)">
+                <constraints nullable="false" unique="true"/>
+            </column>
+            <column name="date_created" type="datetime">
+                <constraints nullable="false"/>
+            </column>
+            <column name="creator" type="int">
+                <constraints nullable="false"/>
+            </column>
+            <column name="date_changed" type="datetime"/>
+            <column name="changed_by" type="int"/>
+            <column name="voided" type="boolean" defaultValueBoolean="false">
+                <constraints nullable="false"/>
+            </column>
+            <column name="voided_by" type="int"/>
+            <column name="date_voided" type="datetime"/>
+            <column name="void_reason" type="varchar(255)"/>
+        </createTable>
+        <addForeignKeyConstraint
+                constraintName="fk_service_additional_availability_service"
+                baseTableName="appointment_service_additional_availability"
+                baseColumnNames="service_id"
+                referencedTableName="appointment_service"
+                referencedColumnNames="appointment_service_id"/>
+        <addForeignKeyConstraint
+                constraintName="fk_service_additional_availability_creator"
+                baseTableName="appointment_service_additional_availability"
+                baseColumnNames="creator"
+                referencedTableName="users"
+                referencedColumnNames="user_id"/>
+        <addForeignKeyConstraint
+                constraintName="fk_service_additional_availability_changed_by"
+                baseTableName="appointment_service_additional_availability"
+                baseColumnNames="changed_by"
+                referencedTableName="users"
+                referencedColumnNames="user_id"/>
+        <addForeignKeyConstraint
+                constraintName="fk_service_additional_availability_voided_by"
+                baseTableName="appointment_service_additional_availability"
+                baseColumnNames="voided_by"
+                referencedTableName="users"
+                referencedColumnNames="user_id"/>
+        <createIndex indexName="service_additional_availability_service_date_idx"
+                     tableName="appointment_service_additional_availability">
+            <column name="service_id"/>
+            <column name="availability_date"/>
+        </createIndex>
+    </changeSet>
+
+    <changeSet id="increase-appointment-service-name-length-20261231" author="indiemr">
+        <preConditions onFail="MARK_RAN">
+            <columnExists tableName="appointment_service" columnName="name"/>
+        </preConditions>
+        <comment>Increase appointment_service.name from 50 to 255 characters</comment>
+        <modifyDataType tableName="appointment_service" columnName="name" newDataType="VARCHAR(255)"/>
+        <!-- MySQL MODIFY COLUMN drops NOT NULL; put it back -->
+        <addNotNullConstraint tableName="appointment_service" columnName="name" columnDataType="VARCHAR(255)"/>
+    </changeSet>
 </databaseChangeLog>

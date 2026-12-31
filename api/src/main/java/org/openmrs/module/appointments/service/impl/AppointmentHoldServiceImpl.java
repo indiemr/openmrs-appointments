@@ -8,6 +8,7 @@ import org.openmrs.Provider;
 import org.openmrs.api.context.Context;
 import org.openmrs.module.appointments.helper.ResourceSourceHelper;
 import org.openmrs.module.appointments.dao.AppointmentDao;
+import org.openmrs.module.appointments.dao.ServiceAdditionalAvailabilityDao;
 import org.openmrs.module.appointments.dao.AppointmentHoldDao;
 import org.openmrs.module.appointments.exception.AppointmentErrorReason;
 import org.openmrs.module.appointments.exception.AppointmentReasonException;
@@ -15,15 +16,15 @@ import org.openmrs.module.appointments.model.Appointment;
 import org.openmrs.module.appointments.model.AppointmentHold;
 import org.openmrs.module.appointments.model.AppointmentHoldStatus;
 import org.openmrs.module.appointments.model.AppointmentServiceDefinition;
-import org.openmrs.module.appointments.model.ServiceWeeklyAvailability;
+import org.openmrs.module.appointments.model.ServiceAdditionalAvailability;
 import org.openmrs.module.appointments.service.AppointmentHoldService;
 import org.openmrs.module.appointments.util.AppointmentBookingRulesUtil;
 import org.openmrs.module.appointments.util.AppointmentServiceCapacityUtil;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.time.DayOfWeek;
 import java.util.Calendar;
 import java.util.Date;
+import java.util.Collections;
 import java.util.List;
 
 @Transactional
@@ -45,6 +46,11 @@ public class AppointmentHoldServiceImpl implements AppointmentHoldService {
     private final Log log = LogFactory.getLog(getClass());
     private AppointmentHoldDao appointmentHoldDao;
     private AppointmentDao appointmentDao;
+    private ServiceAdditionalAvailabilityDao serviceAdditionalAvailabilityDao;
+
+    public void setServiceAdditionalAvailabilityDao(ServiceAdditionalAvailabilityDao serviceAdditionalAvailabilityDao) {
+        this.serviceAdditionalAvailabilityDao = serviceAdditionalAvailabilityDao;
+    }
 
     public void setAppointmentHoldDao(AppointmentHoldDao appointmentHoldDao) {
         this.appointmentHoldDao = appointmentHoldDao;
@@ -284,12 +290,12 @@ public class AppointmentHoldServiceImpl implements AppointmentHoldService {
 
     private int resolveCapacity(AppointmentHold hold) {
         AppointmentServiceDefinition service = hold.getService();
-        DayOfWeek dayOfWeek = AppointmentServiceCapacityUtil.toDayOfWeek(hold.getStartDateTime());
-        List<ServiceWeeklyAvailability> weekly = AppointmentServiceCapacityUtil
-                .getWeeklyAvailabilitiesForDay(service, dayOfWeek);
-        ServiceWeeklyAvailability match = weekly.isEmpty() ? null : weekly.get(0);
         int durationMins = AppointmentServiceCapacityUtil.resolveDurationMins(service, null);
-        return AppointmentServiceCapacityUtil.resolveSlotCapacity(service, match, durationMins);
+        List<ServiceAdditionalAvailability> additional = serviceAdditionalAvailabilityDao == null
+                ? Collections.<ServiceAdditionalAvailability>emptyList()
+                : serviceAdditionalAvailabilityDao.findForServiceOnDate(service, hold.getStartDateTime());
+        return AppointmentServiceCapacityUtil.resolveCombinedSlotCapacity(service, hold.getStartDateTime(),
+                durationMins, additional);
     }
 
     private String slotLockKey(AppointmentServiceDefinition service, Date start) {

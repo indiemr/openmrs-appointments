@@ -1,16 +1,21 @@
 package org.openmrs.module.appointments.conflicts.impl;
 
 import org.openmrs.module.appointments.conflicts.AppointmentConflict;
+import org.openmrs.module.appointments.dao.ServiceAdditionalAvailabilityDao;
 import org.openmrs.module.appointments.model.AppointmentConflictType;
 import org.openmrs.module.appointments.model.Appointment;
 import org.openmrs.module.appointments.model.AppointmentServiceDefinition;
+import org.openmrs.module.appointments.model.ServiceAdditionalAvailability;
 import org.openmrs.module.appointments.model.ServiceWeeklyAvailability;
+import org.openmrs.module.appointments.util.AppointmentServiceCapacityUtil;
 import org.openmrs.module.appointments.util.DateUtil;
 
 import java.sql.Time;
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Collections;
+import java.util.Date;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
@@ -25,6 +30,12 @@ public class AppointmentServiceUnavailabilityConflict implements AppointmentConf
     private final static String DAY_OF_WEEK_PATTERN = "EEEE";
     private final SimpleDateFormat DayFormat = new SimpleDateFormat(DAY_OF_WEEK_PATTERN);
 
+    private ServiceAdditionalAvailabilityDao serviceAdditionalAvailabilityDao;
+
+    public void setServiceAdditionalAvailabilityDao(ServiceAdditionalAvailabilityDao serviceAdditionalAvailabilityDao) {
+        this.serviceAdditionalAvailabilityDao = serviceAdditionalAvailabilityDao;
+    }
+
     @Override
     public AppointmentConflictType getType() {
         return SERVICE_UNAVAILABLE;
@@ -35,7 +46,8 @@ public class AppointmentServiceUnavailabilityConflict implements AppointmentConf
         List<Appointment> conflictingAppointments = new ArrayList<>();
         for (Appointment appointment : appointments) {
             AppointmentServiceDefinition appointmentServiceDefinition = appointment.getService();
-            boolean isConflicting = checkConflicts(appointment, appointmentServiceDefinition);
+            boolean isConflicting = checkConflicts(appointment, appointmentServiceDefinition)
+                    && !isCoveredByAdditionalAvailability(appointment, appointmentServiceDefinition);
             if (isConflicting)
                 conflictingAppointments.add(appointment);
         }
@@ -72,6 +84,40 @@ public class AppointmentServiceUnavailabilityConflict implements AppointmentConf
         long serviceStartMillis = serviceStartTime != null ? serviceStartTime.getTime() : DateUtil.getStartOfDay().getTime();
         long serviceEndMillis = serviceEndTime != null ? serviceEndTime.getTime() : DateUtil.getEndOfDay().getTime();
         return checkTimeAvailability(appointment, serviceStartMillis, serviceEndMillis);
+    }
+
+    /**
+     * True when the appointment falls inside a date-specific extra availability window of the service.
+     * For date-only appointments, any extra window on that date counts.
+     */
+    private boolean isCoveredByAdditionalAvailability(Appointment appointment, AppointmentServiceDefinition service) {
+        Date appointmentDate = appointment.isDateOnlyAppointment()
+                ? appointment.getAppointmentDate() : appointment.getStartDateTime();
+        List<ServiceAdditionalAvailability> additional = loadAdditionalAvailabilities(service, appointmentDate);
+        if (additional.isEmpty()) {
+            return false;
+        }
+        if (appointment.isDateOnlyAppointment()) {
+            return true;
+        }
+        if (appointment.getEndDateTime() == null
+                || !appointment.getStartDateTime().before(appointment.getEndDateTime())) {
+            return false;
+        }
+        long start = AppointmentServiceCapacityUtil.millisOfDay(appointment.getStartDateTime());
+        long end = AppointmentServiceCapacityUtil.millisOfDay(appointment.getEndDateTime());
+        return additional.stream().anyMatch(window ->
+                start >= AppointmentServiceCapacityUtil.millisOfDay(window.getStartTime())
+                        && end <= AppointmentServiceCapacityUtil.millisOfDay(window.getEndTime())
+                        && start < end);
+    }
+
+    private List<ServiceAdditionalAvailability> loadAdditionalAvailabilities(AppointmentServiceDefinition service,
+                                                                             Date date) {
+        if (serviceAdditionalAvailabilityDao == null || service == null || date == null) {
+            return Collections.emptyList();
+        }
+        return serviceAdditionalAvailabilityDao.findForServiceOnDate(service, date);
     }
 
     private boolean isObjectPresent(Collection<?> object) {
