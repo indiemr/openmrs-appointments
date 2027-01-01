@@ -24,6 +24,7 @@ import org.springframework.web.bind.annotation.RequestMethod;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseBody;
 
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
@@ -55,6 +56,19 @@ public class ServiceAdditionalAvailabilityController extends BaseRestController 
         List<ServiceAdditionalAvailability> saved = serviceAdditionalAvailabilityService
                 .save(Collections.singletonList(availability));
         return new ResponseEntity<>(mapper.constructResponse(saved.get(0)), HttpStatus.OK);
+    }
+
+    @RequestMapping(method = RequestMethod.POST, value = "/batch")
+    @ResponseBody
+    public ResponseEntity<Object> createAll(@RequestBody List<ServiceAdditionalAvailabilityRequest> requests) {
+        List<ServiceAdditionalAvailability> availabilities = new ArrayList<>();
+        if (requests != null) {
+            for (ServiceAdditionalAvailabilityRequest request : requests) {
+                availabilities.add(mapper.fromRequest(request));
+            }
+        }
+        List<ServiceAdditionalAvailability> saved = serviceAdditionalAvailabilityService.save(availabilities);
+        return new ResponseEntity<>(mapper.constructResponse(saved), HttpStatus.OK);
     }
 
     @RequestMapping(method = RequestMethod.POST, value = "/{uuid}")

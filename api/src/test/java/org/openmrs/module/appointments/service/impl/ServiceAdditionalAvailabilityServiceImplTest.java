@@ -75,7 +75,7 @@ public class ServiceAdditionalAvailabilityServiceImplTest {
         when(dao.findForServiceOnDate(eq(service), any(Date.class)))
                 .thenReturn(Collections.singletonList(additional(FUTURE_DATE, "16:00:00", "18:00:00")));
 
-        assertRejected(Collections.singletonList(additional(FUTURE_DATE, "17:00:00", "19:00:00")), "overlaps");
+        assertRejected(Collections.singletonList(additional(FUTURE_DATE, "17:00:00", "19:00:00")), "already has extra time");
     }
 
     @Test
@@ -83,7 +83,7 @@ public class ServiceAdditionalAvailabilityServiceImplTest {
         when(dao.findForServiceOnDate(eq(service), any(Date.class))).thenReturn(Collections.emptyList());
 
         assertRejected(Arrays.asList(additional(FUTURE_DATE, "17:00:00", "19:00:00"),
-                additional(FUTURE_DATE, "18:00:00", "20:00:00")), "overlaps");
+                additional(FUTURE_DATE, "18:00:00", "20:00:00")), "already has extra time");
     }
 
     @Test
@@ -105,7 +105,7 @@ public class ServiceAdditionalAvailabilityServiceImplTest {
             availabilityService.update("original-uuid", additional(FUTURE_DATE, "18:00:00", "19:30:00"));
             fail("Expected APIException");
         } catch (APIException e) {
-            assertTrue(e.getMessage(), e.getMessage().contains("overlaps"));
+            assertTrue(e.getMessage(), e.getMessage().contains("already has extra time"));
         }
 
         assertEquals(Time.valueOf("20:00:00"), original.getStartTime());
@@ -136,6 +136,34 @@ public class ServiceAdditionalAvailabilityServiceImplTest {
             fail("Expected APIException");
         } catch (APIException e) {
             assertTrue(e.getMessage(), e.getMessage().contains(expectedMessagePart));
+        }
+        verify(dao, never()).save(any());
+    }
+
+    @Test
+    public void shouldSaveNoneAndNameTheServiceWhenOneOfSeveralOverlaps() {
+        service.setName("General");
+        AppointmentServiceDefinition dental = new AppointmentServiceDefinition();
+        dental.setAppointmentServiceId(2);
+        dental.setName("Dental");
+        dental.setVoided(false);
+
+        ServiceAdditionalAvailability existingDental = additional(FUTURE_DATE, "17:00:00", "18:00:00");
+        existingDental.setService(dental);
+        existingDental.setUuid("existing-dental");
+        ServiceAdditionalAvailability general = additional(FUTURE_DATE, "17:00:00", "18:00:00");
+        ServiceAdditionalAvailability newDental = additional(FUTURE_DATE, "17:00:00", "18:00:00");
+        newDental.setService(dental);
+
+        when(dao.findForServiceOnDate(eq(service), any(Date.class))).thenReturn(Collections.emptyList());
+        when(dao.findForServiceOnDate(eq(dental), any(Date.class)))
+                .thenReturn(Collections.singletonList(existingDental));
+
+        try {
+            availabilityService.save(Arrays.asList(general, newDental));
+            fail("Expected APIException");
+        } catch (APIException e) {
+            assertEquals("Dental: already has extra time 17:00–18:00 on this date", e.getMessage());
         }
         verify(dao, never()).save(any());
     }
