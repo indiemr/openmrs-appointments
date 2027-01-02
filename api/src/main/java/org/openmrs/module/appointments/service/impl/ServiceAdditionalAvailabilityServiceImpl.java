@@ -35,7 +35,8 @@ public class ServiceAdditionalAvailabilityServiceImpl implements ServiceAddition
             throw new APIException("Request must contain at least one additional availability");
         }
         for (int i = 0; i < additionalAvailabilities.size(); i++) {
-            validate(additionalAvailabilities.get(i), "[" + i + "] ", additionalAvailabilities.subList(0, i));
+            validate(additionalAvailabilities.get(i), messagePrefix(additionalAvailabilities.get(i), i),
+                    additionalAvailabilities.subList(0, i));
         }
         List<ServiceAdditionalAvailability> saved = new ArrayList<>();
         for (ServiceAdditionalAvailability availability : additionalAvailabilities) {
@@ -111,10 +112,22 @@ public class ServiceAdditionalAvailabilityServiceImpl implements ServiceAddition
             boolean overlaps = existing.getStartTime().before(availability.getEndTime())
                     && existing.getEndTime().after(availability.getStartTime());
             if (overlaps) {
-                throw new APIException(prefix + "overlaps an existing additional availability ("
-                        + existing.getStartTime() + " - " + existing.getEndTime() + ") on the same date");
+                throw new APIException(prefix + "already has extra time " + hhmm(existing.getStartTime()) + "–"
+                        + hhmm(existing.getEndTime()) + " on this date");
             }
         }
+    }
+
+    private static String messagePrefix(ServiceAdditionalAvailability availability, int index) {
+        AppointmentServiceDefinition service = availability.getService();
+        if (service == null || service.getName() == null) {
+            return "[" + index + "] ";
+        }
+        return service.getName() + ": ";
+    }
+
+    private static String hhmm(Date time) {
+        return new java.text.SimpleDateFormat("HH:mm").format(time);
     }
 
     private static LocalDate toLocalDate(Date date) {
